@@ -109,9 +109,19 @@ module.exports = class Webserver extends Module {
                 self.log.debug("Reconnecting to session redis in 1 second");
                 return 1000;
             };
-            this.config.session.store = redisStore;
+            // A project can supply its own session store through Webserver.sessionStoreFactory
+            // (set before the application starts). It gets the Redis store, e.g. to read old
+            // sessions through it while moving them elsewhere. Unset: the Redis store, as always.
+            this.config.session.store = typeof Webserver.sessionStoreFactory === "function"
+                ? Webserver.sessionStoreFactory({
+                    redisStore,
+                    session,
+                    storeConfig,
+                    log: this.log,
+                })
+                : redisStore;
 
-            apeStatus.redis(this.config.session.store.client, "session");
+            apeStatus.redis(redisClient, "session");
 
             this.webserver = express();
             this.webserver.set('trust proxy', 1);
@@ -361,3 +371,9 @@ module.exports = class Webserver extends Module {
     }
 
 };
+
+/**
+ * Optional: function ({redisStore, session, storeConfig, log}) => express-session Store.
+ * Set it before Application.run() to replace the Redis session store; null keeps Redis.
+ */
+module.exports.sessionStoreFactory = null;
